@@ -66,7 +66,19 @@ function shouldGatePayload(
   if (verifyAllRequests) {
     return true;
   }
-  const methods = extractMethodsFromPayload(payload);
+  let inspected: unknown = payload;
+  if (typeof payload === "string" || payload instanceof Uint8Array || payload instanceof ArrayBuffer) {
+    const parsedBody = tryParseJsonBody(payload as BodyInit);
+    if (!parsedBody.ok) {
+      // Fail closed if serialized payload cannot be parsed to inspect JSON-RPC method.
+      return true;
+    }
+    inspected = parsedBody.parsed;
+  }
+  if (inspected === null || typeof inspected !== "object") {
+    return true;
+  }
+  const methods = extractMethodsFromPayload(inspected);
   return methods.some((m) => gatedSet.has(m));
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 import functools
 import inspect
+import json
 from typing import Any
 
 from .gate import TrustGate, TrustGateError
@@ -220,7 +221,21 @@ class _GatedMcpClientProxy:
     def _needs_gate_for_message(self, message: Any) -> bool:
         if self._tinlab_verify_all:
             return True
-        return any(m in self._tinlab_gated_methods for m in _extract_rpc_methods(message))
+        inspected: Any = message
+        if isinstance(message, (str, bytes, bytearray)):
+            try:
+                raw_text = (
+                    message.decode("utf-8")
+                    if isinstance(message, (bytes, bytearray))
+                    else message
+                )
+                inspected = json.loads(raw_text)
+            except Exception:
+                # Fail closed if a raw string/bytes payload cannot be decoded as JSON.
+                return True
+        if not isinstance(inspected, (dict, list, tuple)):
+            return True
+        return any(m in self._tinlab_gated_methods for m in _extract_rpc_methods(inspected))
 
     def _wrap_send(self, send_fn: Callable[..., Any]) -> Callable[..., Any]:
         if inspect.iscoroutinefunction(send_fn):

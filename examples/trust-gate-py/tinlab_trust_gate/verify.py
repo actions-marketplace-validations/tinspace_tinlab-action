@@ -248,6 +248,7 @@ def _parse_public_jwks(jwks_input: str | dict[str, Any]) -> dict[str, Any]:
         raise ValueError("JWKS 'keys' array is empty")
 
     validated_keys: list[dict[str, Any]] = []
+    seen_kids: set[str] = set()
     for idx, item in enumerate(keys):
         if not isinstance(item, dict):
             raise ValueError(f"JWKS keys[{idx}] must be a JSON object")
@@ -257,6 +258,9 @@ def _parse_public_jwks(jwks_input: str | dict[str, Any]) -> dict[str, Any]:
         crv = _required_non_empty_str(item.get("crv"), f"keys[{idx}].crv")
         x = _required_non_empty_str(item.get("x"), f"keys[{idx}].x")
         kid = _required_non_empty_str(item.get("kid"), f"keys[{idx}].kid")
+        if kid in seen_kids:
+            raise ValueError(f"JWKS contains duplicate key id '{kid}'")
+        seen_kids.add(kid)
         alg = item.get("alg")
         key_use = item.get("use")
         revoked = item.get("revoked")

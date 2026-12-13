@@ -31,6 +31,7 @@ from tinlab_trust_gate import (  # noqa: E402
     verify_attestation,
     verify_ed25519,
 )
+from tinlab_trust_gate.redact import redact_with_count  # noqa: E402
 from tinlab_trust_gate.ed25519 import (  # noqa: E402
     BASE_POINT,
     L,
@@ -746,6 +747,62 @@ class VerifyAttestationAndGateTests(unittest.TestCase):
         self.assertIn("&safe=ok", scrubbed)
         self.assertIn("[REDACTED_CANARY]", scrubbed)
         self.assertEqual(redact_text(scrubbed), scrubbed)
+
+    def test_t104c_benign_prose_idempotency_username_url_dup_kid_and_extended_ssrf(self) -> None:
+        # 1. Benign prose must never produce false-positive redactions
+        for benign in (
+            "Provides basic search functionality",
+            "Basic usage guide",
+            "Basic Authentication overview",
+            "Uses bearer authentication per RFC 6750",
+            "Requires a Bearer token header",
+            "Bearer read-only access",
+        ):
+            scrubbed, count = redact_with_count(benign)
+            self.assertEqual(scrubbed, benign)
+            self.assertEqual(count, 0)
+
+        # 2. Real credentials & username-only URLs are redacted with strict idempotency (2nd count == 0)
+        for raw, secret in (
+            ("Bearer tok123456", "tok123456"),
+            ("Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+            ("Basic admin:s3cr3t", "admin:s3cr3t"),
+            ("Authorization: Bearer sk-live-1234567890abcdef", "sk-live-1234567890abcdef"),
+            ("https://ghp_1234567890abcdefghij@example.com/api", "ghp_1234567890abcdefghij"),
+        ):
+            first, count1 = redact_with_count(raw)
+            self.assertGreaterEqual(count1, 1)
+            self.assertNotIn(secret, first)
+            second, count2 = redact_with_count(first)
+            self.assertEqual(second, first)
+            self.assertEqual(count2, 0)
+
+        # 3. Duplicate kid in JWKS fails closed
+        parsed_jwks = json.loads(RUST_FIXTURE_JWKS)
+        dup_jwks = {"keys": [parsed_jwks["keys"][0], dict(parsed_jwks["keys"][0])], "revokedKids": []}
+        dup_res = verify_attestation(RUST_FIXTURE_DOC, dup_jwks, now_unix_secs=NOW_SECS)
+        self.assertFalse(dup_res.valid)
+        self.assertTrue(any("duplicate key id" in e for e in dup_res.errors))
+
+        # 4. Extended IPv6 / IDNA SSRF blocked even in audit_only mode
+        calls: list[str] = []
+        audit_gate = TrustGate(
+            jwks=RUST_FIXTURE_JWKS,
+            attestations={},
+            mode="audit_only",
+            now_unix_secs=NOW_SECS,
+        )
+        for ssrf_url in (
+            "https://[::ffff:0:127.0.0.1]/mcp",
+            "https://[2001:2::1]/mcp",
+            "https://[2001:10::1]/mcp",
+            "https://[2001:20::1]/mcp",
+            "https://0177\u30020\u30020\u30021/mcp",
+        ):
+            with self.assertRaises(TrustGateError) as ctx:
+                audit_gate.call_url(ssrf_url, transport=lambda u, **kw: calls.append(u))
+            self.assertEqual(ctx.exception.code, "BLOCKED_HOST")
+        self.assertEqual(len(calls), 0)
 
 
 if __name__ == "__main__":

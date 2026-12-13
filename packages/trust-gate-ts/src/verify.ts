@@ -379,6 +379,7 @@ function parsePublicJwks(rawInput: JwksInput): ValidatedJwks {
   }
 
   const keys: JwkKey[] = [];
+  const seenKids = new Set<string>();
   for (let i = 0; i < raw.keys.length; i += 1) {
     const item = raw.keys[i];
     if (!isPlainObject(item)) {
@@ -391,6 +392,10 @@ function parsePublicJwks(rawInput: JwksInput): ValidatedJwks {
     const crv = requiredNonEmptyString(item.crv, `keys[${i}].crv`);
     const x = requiredNonEmptyString(item.x, `keys[${i}].x`);
     const kid = requiredNonEmptyString(item.kid, `keys[${i}].kid`);
+    if (seenKids.has(kid)) {
+      throw new Error(`JWKS contains duplicate key id '${kid}'`);
+    }
+    seenKids.add(kid);
     if (item.alg !== undefined && typeof item.alg !== "string") {
       throw new Error(`JWKS keys[${i}].alg must be a string`);
     }

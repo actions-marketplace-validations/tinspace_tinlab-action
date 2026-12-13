@@ -38,10 +38,14 @@ _BLOCKED_IPV4_NETS = (
     ipaddress.IPv4Network("203.0.113.0/24"),
 )
 _BLOCKED_IPV6_NETS = (
+    ipaddress.IPv6Network("::ffff:0:0:0/96"),
     ipaddress.IPv6Network("64:ff9b::/96"),
     ipaddress.IPv6Network("64:ff9b:1::/48"),
     ipaddress.IPv6Network("100::/64"),
     ipaddress.IPv6Network("2001::/32"),
+    ipaddress.IPv6Network("2001:2::/48"),
+    ipaddress.IPv6Network("2001:10::/28"),
+    ipaddress.IPv6Network("2001:20::/28"),
     ipaddress.IPv6Network("2001:db8::/32"),
     ipaddress.IPv6Network("3fff::/20"),
     ipaddress.IPv6Network("fec0::/10"),
@@ -108,8 +112,22 @@ def _is_blocked_ip_address(
     )
 
 
+def _normalize_idna_obfuscated_host(host: str) -> str:
+    chars: list[str] = []
+    for ch in host:
+        code = ord(ch)
+        if code in (0x3002, 0xFF0E, 0xFF61):
+            chars.append(".")
+        elif 0xFF01 <= code <= 0xFF5E:
+            chars.append(chr(code - 0xFEE0))
+        else:
+            chars.append(ch)
+    return "".join(chars)
+
+
 def _is_blocked_host(host: str, *, allow_loopback: bool) -> bool:
-    lower = host.rstrip(".").lower()
+    normalized = _normalize_idna_obfuscated_host(host)
+    lower = normalized.rstrip(".").lower()
     if not lower or _WS_CTRL_RE.search(lower) or "%" in lower:
         return True
     if lower in _BLOCKED_METADATA_HOSTS:

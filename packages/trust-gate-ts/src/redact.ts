@@ -53,7 +53,7 @@ const SENSITIVE_QUERY_KEY_SET = new Set<string>(SENSITIVE_QUERY_KEYS);
 const CANARY_PREFIXES = ["TINLAB_CANARY_", "TINTRACE_CANARY_"] as const;
 
 const TOKEN_IDENT_RE = /[A-Za-z0-9_-]/;
-const URL_CREDS_STICKY_RE = /https?:\/\/[^/\s:@?#]+:[^/\s@?#]+@/y;
+const URL_CREDS_STICKY_RE = /https?:\/\/[^/\s@?#]+@/y;
 const MAX_PEM_BODY_CHARS = 4096;
 
 function takeWhile(input: string, start: number, pred: (ch: string) => boolean): number {
@@ -68,6 +68,14 @@ function matchSensitiveHeaderLine(input: string, start: number): number | null {
   const lower = input.slice(start, start + 48).toLowerCase();
   for (const hdr of SENSITIVE_HEADERS) {
     if (lower.startsWith(`${hdr}:`)) {
+      const valueStart = start + hdr.length + 1;
+      let lineEnd = valueStart;
+      while (lineEnd < input.length && input.charAt(lineEnd) !== "\r" && input.charAt(lineEnd) !== "\n") {
+        lineEnd += 1;
+      }
+      if (input.slice(valueStart, lineEnd).trim().startsWith("[REDACTED")) {
+        return null;
+      }
       return start + hdr.length;
     }
   }
@@ -220,6 +228,48 @@ function matchUrlCredentials(input: string, start: number): [number, string] | n
   return [start + raw.length, `${raw.slice(0, schemeEnd)}[REDACTED]@`];
 }
 
+function looksLikeInlineAuthToken(rawToken: string, isBasic: boolean): boolean {
+  if (!rawToken || rawToken.startsWith("[REDACTED")) {
+    return false;
+  }
+  const token = rawToken.replace(/[,.;:!?)}\]]+$/, "");
+  if (!token) {
+    return false;
+  }
+  if (/[^\x00-\x7F]/.test(token)) {
+    return true;
+  }
+  const hasDigit = /\d/.test(token);
+  const hasUpper = /[A-Z]/.test(token);
+  const hasLower = /[a-z]/.test(token);
+  const isTitleCase = /^[A-Z][a-z]+$/.test(token);
+  const hasMixedCase = hasUpper && hasLower && !isTitleCase;
+
+  if (isBasic) {
+    if (token.includes(":")) {
+      const idx = token.indexOf(":");
+      if (idx > 0 && idx < token.length - 1 && token.length >= 5) {
+        return true;
+      }
+    }
+    if (token.length < 8 || !/^[A-Za-z0-9+/=]+$/.test(token)) {
+      return false;
+    }
+    return /[+/=]/.test(token) || (hasDigit && (hasUpper || hasLower)) || hasMixedCase;
+  }
+
+  if (token.length < 6) {
+    return false;
+  }
+  if (hasDigit || /[_.+/=:]/.test(token)) {
+    return true;
+  }
+  if (hasMixedCase && token.length >= 8) {
+    return true;
+  }
+  return token.includes("-") && token.length >= 14;
+}
+
 function matchInlineSecret(input: string, start: number): [number, string] | null {
   const urlCreds = matchUrlCredentials(input, start);
   if (urlCreds) {
@@ -296,7 +346,7 @@ function matchInlineSecret(input: string, start: number): [number, string] | nul
       j += 1;
     }
     const end = takeWhile(input, j, (ch) => !/\s/.test(ch) && ch !== '"' && ch !== "'");
-    if (end > j) {
+    if (end > j && looksLikeInlineAuthToken(input.slice(j, end), false)) {
       return [end, "Bearer [REDACTED]"];
     }
   }
@@ -307,7 +357,7 @@ function matchInlineSecret(input: string, start: number): [number, string] | nul
       j += 1;
     }
     const end = takeWhile(input, j, (ch) => !/\s/.test(ch) && ch !== '"' && ch !== "'");
-    if (end > j) {
+    if (end > j && looksLikeInlineAuthToken(input.slice(j, end), true)) {
       return [end, "Basic [REDACTED]"];
     }
   }

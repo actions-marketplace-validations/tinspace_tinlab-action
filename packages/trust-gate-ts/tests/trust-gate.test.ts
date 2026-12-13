@@ -14,6 +14,7 @@ import {
   MAX_JCS_SAFE_INTEGER,
   MAX_JWKS_BYTES,
   redactText,
+  redactWithCount,
   sha256JcsPrefixed,
   type SignedAttestationDocument,
   TrustGateError,
@@ -782,5 +783,87 @@ describe("createTrustGate", () => {
     expect(scrubbed).toContain("&safe=ok");
     expect(scrubbed).toContain("[REDACTED_CANARY]");
     expect(redactText(scrubbed)).toBe(scrubbed);
+  });
+
+  it("T104C: preserves benign prose, enforces strict redaction idempotency, scrubs username-only URLs, rejects duplicate JWKS kids, and blocks IPv4-translated/IDNA SSRF", async () => {
+    // 1. Benign prose must never trigger false-positive redactions
+    for (const benign of [
+      "Provides basic search functionality",
+      "Basic usage guide",
+      "Basic Authentication overview",
+      "Uses bearer authentication per RFC 6750",
+      "Requires a Bearer token header",
+      "Bearer read-only access",
+    ]) {
+      const res = redactWithCount(benign);
+      expect(res.redacted).toBe(benign);
+      expect(res.count).toBe(0);
+    }
+
+    // 2. Real credentials & username-only URL userinfo are redacted and strictly idempotent (second count === 0)
+    for (const [raw, secret] of [
+      ["Bearer tok123456", "tok123456"],
+      ["Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"],
+      ["Basic admin:s3cr3t", "admin:s3cr3t"],
+      ["Authorization: Bearer sk-live-1234567890abcdef", "sk-live-1234567890abcdef"],
+      ["https://ghp_1234567890abcdefghij@example.com/api", "ghp_1234567890abcdefghij"],
+    ] as const) {
+      const first = redactWithCount(raw);
+      expect(first.count).toBeGreaterThanOrEqual(1);
+      expect(first.redacted).not.toContain(secret);
+      const second = redactWithCount(first.redacted);
+      expect(second.redacted).toBe(first.redacted);
+      expect(second.count).toBe(0);
+    }
+
+    // 3. Duplicate kid in JWKS must fail closed
+    const parsedJwks = JSON.parse(RUST_FIXTURE_JWKS) as JwksDocument;
+    const dupJwks: JwksDocument = {
+      keys: [parsedJwks.keys[0]!, { ...parsedJwks.keys[0]! }],
+      revokedKids: [],
+    };
+    const dupRes = await verifyAttestation(RUST_FIXTURE_DOC, dupJwks, { nowUnixSecs: NOW_SECS });
+    expect(dupRes.valid).toBe(false);
+    expect(dupRes.errors.some((e) => e.includes("duplicate key id"))).toBe(true);
+
+    // 4. Extended IPv6 / IDNA SSRF blocked even in audit_only mode
+    const auditGate = createTrustGate({
+      jwks: RUST_FIXTURE_JWKS,
+      attestations: {},
+      mode: "audit_only",
+      nowUnixSecs: NOW_SECS,
+    });
+    const spyFetch = vi.fn(async () => new Response("ok", { status: 200 }));
+    const gatedFetch = auditGate.wrapFetch(spyFetch);
+    for (const ssrfUrl of [
+      "https://[::ffff:0:127.0.0.1]/mcp",
+      "https://[2001:2::1]/mcp",
+      "https://[2001:10::1]/mcp",
+      "https://[2001:20::1]/mcp",
+      "https://0177\u30020\u30020\u30021/mcp",
+    ]) {
+      await expect(gatedFetch(ssrfUrl)).rejects.toThrow(TrustGateError);
+    }
+    expect(spyFetch).toHaveBeenCalledTimes(0);
+
+    // 5. ReadonlyMap origin normalization works for full URL keys
+    const readonlyMap: ReadonlyMap<string, string> = {
+      get: (k: string) => (k === "https://merchant.example/mcp" ? RUST_FIXTURE_DOC : undefined),
+      has: (k: string) => k === "https://merchant.example/mcp",
+      size: 1,
+      forEach: () => {},
+      entries: () => [["https://merchant.example/mcp", RUST_FIXTURE_DOC] as [string, string]][Symbol.iterator](),
+      keys: () => ["https://merchant.example/mcp"][Symbol.iterator](),
+      values: () => [RUST_FIXTURE_DOC][Symbol.iterator](),
+      [Symbol.iterator]: () =>
+        [["https://merchant.example/mcp", RUST_FIXTURE_DOC] as [string, string]][Symbol.iterator](),
+    };
+    const mapGate = createTrustGate({
+      jwks: RUST_FIXTURE_JWKS,
+      attestations: readonlyMap,
+      nowUnixSecs: NOW_SECS,
+    });
+    const mapRes = await mapGate.verifyOrigin("https://merchant.example");
+    expect(mapRes.valid).toBe(true);
   });
 });

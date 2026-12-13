@@ -54,7 +54,7 @@ _SENSITIVE_JSON_KEY_SET = frozenset(SENSITIVE_JSON_KEYS) | frozenset(("d",))
 _SENSITIVE_QUERY_KEY_SET = frozenset(SENSITIVE_QUERY_KEYS)
 _CANARY_PREFIXES: tuple[str, ...] = ("TINLAB_CANARY_", "TINTRACE_CANARY_")
 _TOKEN_IDENT_RE = re.compile(r"[A-Za-z0-9_-]")
-_URL_CREDS_RE = re.compile(r"https?://[^/\s:@?#]+:[^/\s@?#]+@")
+_URL_CREDS_RE = re.compile(r"https?://[^/\s@?#]+@")
 _MAX_PEM_BODY_CHARS = 4096
 
 
@@ -74,6 +74,13 @@ def _match_header_line(text: str, start: int) -> int | None:
     prefix = text[start : start + 48].lower()
     for hdr in SENSITIVE_HEADERS:
         if prefix.startswith(f"{hdr}:"):
+            val_start = start + len(hdr) + 1
+            line_end = val_start
+            n = len(text)
+            while line_end < n and text[line_end] not in ("\r", "\n"):
+                line_end += 1
+            if text[val_start:line_end].strip().startswith("[REDACTED"):
+                return None
             return start + len(hdr)
     return None
 
@@ -178,6 +185,42 @@ def _match_jwt_end(text: str, start: int) -> int | None:
     return None
 
 
+def _looks_like_inline_auth_token(raw_token: str, *, is_basic: bool) -> bool:
+    if not raw_token or raw_token.startswith("[REDACTED"):
+        return False
+    token = raw_token.rstrip(",.;:!?)}\\]")
+    if not token:
+        return False
+    if not token.isascii():
+        return True
+    has_digit = any(ch.isdigit() for ch in token)
+    has_upper = any("A" <= ch <= "Z" for ch in token)
+    has_lower = any("a" <= ch <= "z" for ch in token)
+    is_title_case = (
+        len(token) >= 2
+        and "A" <= token[0] <= "Z"
+        and all("a" <= ch <= "z" for ch in token[1:])
+    )
+    has_mixed_case = has_upper and has_lower and not is_title_case
+
+    if is_basic:
+        if ":" in token:
+            user, _, passwd = token.partition(":")
+            if user and passwd and len(token) >= 5:
+                return True
+        if len(token) < 8 or not all(ch.isalnum() or ch in "+/=" for ch in token):
+            return False
+        return any(ch in "+/=" for ch in token) or (has_digit and (has_upper or has_lower)) or has_mixed_case
+
+    if len(token) < 6:
+        return False
+    if has_digit or any(ch in "_.+/=:" for ch in token):
+        return True
+    if has_mixed_case and len(token) >= 8:
+        return True
+    return "-" in token and len(token) >= 14
+
+
 def _match_inline_secret(text: str, start: int) -> tuple[int, str] | None:
     url_match = _URL_CREDS_RE.match(text, start)
     if url_match:
@@ -236,7 +279,7 @@ def _match_inline_secret(text: str, start: int) -> tuple[int, str] | None:
         while j < len(text) and text[j] == " ":
             j += 1
         end = _take_while(text, j, lambda ch: not ch.isspace() and ch not in ('"', "'"))
-        if end > j:
+        if end > j and _looks_like_inline_auth_token(text[j:end], is_basic=False):
             return (end, "Bearer [REDACTED]")
 
     if prefix_lower.startswith("basic ") and len(text) > start + 6:
@@ -244,7 +287,7 @@ def _match_inline_secret(text: str, start: int) -> tuple[int, str] | None:
         while j < len(text) and text[j] == " ":
             j += 1
         end = _take_while(text, j, lambda ch: not ch.isspace() and ch not in ('"', "'"))
-        if end > j:
+        if end > j and _looks_like_inline_auth_token(text[j:end], is_basic=True):
             return (end, "Basic [REDACTED]")
 
     return None

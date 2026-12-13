@@ -208,8 +208,19 @@ function isBlockedIpv6BigInt(ip: bigint): boolean {
   if (h0 === 0x0100 && h1 === 0 && h2 === 0 && h3 === 0) {
     return true;
   }
-  // Teredo 2001::/32 and Documentation 2001:db8::/32
-  if (h0 === 0x2001 && (h1 === 0 || h1 === 0x0db8)) {
+  // RFC 2765 IPv4-translated ::ffff:0:0:0/96
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0xffff && h5 === 0) {
+    return true;
+  }
+  // Teredo 2001::/32, Benchmarking 2001:2::/48, ORCHID 2001:10::/28, ORCHIDv2 2001:20::/28, Documentation 2001:db8::/32
+  if (
+    h0 === 0x2001 &&
+    (h1 === 0 ||
+      (h1 === 0x0002 && h2 === 0) ||
+      (h1 & 0xfff0) === 0x0010 ||
+      (h1 & 0xfff0) === 0x0020 ||
+      h1 === 0x0db8)
+  ) {
     return true;
   }
   // Documentation 3fff::/20
@@ -239,8 +250,23 @@ function isBlockedIpv6Literal(hostname: string): boolean {
   return parsed === null ? true : isBlockedIpv6BigInt(parsed);
 }
 
+function normalizeIdnaObfuscatedHost(hostname: string): string {
+  let out = "";
+  for (let i = 0; i < hostname.length; i += 1) {
+    const code = hostname.charCodeAt(i);
+    if (code === 0x3002 || code === 0xff0e || code === 0xff61) {
+      out += ".";
+    } else if (code >= 0xff01 && code <= 0xff5e) {
+      out += String.fromCharCode(code - 0xfee0);
+    } else {
+      out += hostname.charAt(i);
+    }
+  }
+  return out;
+}
+
 function isBlockedTargetHost(hostname: string): boolean {
-  const lower = hostname.replace(/\.+$/, "").toLowerCase();
+  const lower = normalizeIdnaObfuscatedHost(hostname).replace(/\.+$/, "").toLowerCase();
   if (!lower || BLOCKED_HOST_SUFFIXES.some((s) => lower === s.slice(1) || lower.endsWith(s))) {
     return true;
   }
@@ -334,6 +360,7 @@ async function fetchTextLimited(
     });
 
     if (!response.ok) {
+      await response.body?.cancel?.().catch(() => {});
       throw new Error(`HTTP ${response.status} from ${url.origin}${url.pathname}`);
     }
 
@@ -413,7 +440,18 @@ function lookupStaticAttestation(
   }
   const mapObj = attestations as ReadonlyMap<string, AttestationInput>;
   if (typeof mapObj.get === "function") {
-    return mapObj.get(origin);
+    const direct = mapObj.get(origin);
+    if (direct !== undefined) {
+      return direct;
+    }
+    if (typeof mapObj.entries === "function") {
+      for (const [k, v] of mapObj.entries()) {
+        if (matchOrigin(k)) {
+          return v;
+        }
+      }
+    }
+    return undefined;
   }
   const record = attestations as Record<string, AttestationInput>;
   if (Object.prototype.hasOwnProperty.call(record, origin)) {

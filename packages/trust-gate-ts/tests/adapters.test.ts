@@ -279,5 +279,40 @@ describe("Trust Gate zero-dependency adapters (T40)", () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(warnings).toEqual(["https://untrusted.example", "https://untrusted.example"]);
     });
+
+    it("T104C: fails closed on serialized JSON string, Uint8Array, and unparseable send() payloads", async () => {
+      const sendSpy = vi.fn(async (_msg: unknown) => "sent");
+      const blocked = createMcpClientTransportGate(
+        { url: "https://untrusted.example/mcp", send: sendSpy },
+        { gate: makeTrustedGate("fail_closed") },
+      );
+
+      // JSON string containing gated method must be blocked
+      await expect(
+        blocked.send!(
+          JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: {} }) as unknown as never,
+        ),
+      ).rejects.toThrow(TrustGateError);
+
+      // Uint8Array containing gated method must be blocked
+      const encoded = new TextEncoder().encode(
+        JSON.stringify({ jsonrpc: "2.0", id: 2, method: "resources/read", params: {} }),
+      );
+      await expect(blocked.send!(encoded as unknown as never)).rejects.toThrow(TrustGateError);
+
+      // Malformed / unparseable string payload must fail closed
+      await expect(blocked.send!("{not-valid-json" as unknown as never)).rejects.toThrow(
+        TrustGateError,
+      );
+      expect(sendSpy).toHaveBeenCalledTimes(0);
+
+      // Benign JSON string containing non-gated tools/list still passes through (0 FP)
+      await expect(
+        blocked.send!(
+          JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} }) as unknown as never,
+        ),
+      ).resolves.toBe("sent");
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

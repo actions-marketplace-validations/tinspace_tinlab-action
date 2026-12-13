@@ -195,6 +195,29 @@ class TrustGateAdaptersTests(unittest.TestCase):
         self.assertEqual(len(audit_client.calls), 1)
         self.assertEqual(warnings, ["https://untrusted.example"])
 
+    def test_t104c_mcp_send_fails_closed_on_str_bytes_and_unparseable_payloads(self) -> None:
+        untrusted = DummyMcpClient("https://untrusted.example/mcp")
+        blocked = wrap_mcp_client(_make_gate("fail_closed"), untrusted)
+
+        # Serialized JSON string & bytes carrying gated methods must be blocked
+        with self.assertRaises(TrustGateError):
+            blocked.send('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}')
+        with self.assertRaises(TrustGateError):
+            blocked.send(b'{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{}}')
+        # Malformed/opaque payloads must fail closed
+        with self.assertRaises(TrustGateError):
+            blocked.send("{not-json")
+        with self.assertRaises(TrustGateError):
+            blocked.send(b"\xff\xfe")
+        self.assertEqual(len(untrusted.calls), 0)
+
+        # Benign serialized JSON string for non-gated tools/list still passes through (0 FP)
+        self.assertEqual(
+            blocked.send('{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}'),
+            "sent",
+        )
+        self.assertEqual(len(untrusted.calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
