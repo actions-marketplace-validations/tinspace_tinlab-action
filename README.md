@@ -8,7 +8,7 @@
 [![PyPI tinlab](https://img.shields.io/pypi/v/tinlab?label=PyPI%20tinlab&color=0ea5e9)](https://pypi.org/project/tinlab/)
 [![PyPI tinlab-trust-gate](https://img.shields.io/pypi/v/tinlab-trust-gate?label=PyPI%20tinlab-trust-gate&color=0ea5e9)](https://pypi.org/project/tinlab-trust-gate/)
 [![TinLab 100/100 Agent Ready](https://img.shields.io/badge/TinLab_Readiness-100%2F100_Agent_Ready-22c55e)](https://tinlab.dev/ratings)
-[![Tin Suite Hub](https://img.shields.io/badge/Tin_Suite-tinspace.dev-111827)](https://tinspace.dev)
+[![TINSPACE Hub](https://img.shields.io/badge/TINSPACE-tinspace.dev-111827)](https://tinspace.dev)
 
 > **Deterministic crash-test lab for x402 v2, MCP, and A2A v1.0 agents — neutral `0–100` Readiness Scores and offline-verifiable Ed25519 JWS + RFC 8785 JCS attestations.**
 > [Workbench (tinlab.dev)](https://tinlab.dev) · [Chaos Sandbox](https://sandbox.tinlab.dev) · [Live Ratings (100/100)](https://tinlab.dev/ratings) · [Rust CLI v0.1.0](https://github.com/tinspace/tinlab-action/releases/tag/v0.1.0) · [npm Trust Gate](https://www.npmjs.com/package/@tinspace/tinlab-trust-gate) · [PyPI SDK](https://pypi.org/project/tinlab/)
@@ -95,7 +95,7 @@ jobs:
 
       - name: Run TinLab chaos suite
         id: tinlab
-        uses: tinspace/tinlab-action@c3c221a6ea046e1a2ca51aa648f6470bd873adc5 # v0.1.0
+        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.0
         with:
           mode: "test"
           suite: ./examples/chaos-suite.yaml
@@ -107,7 +107,7 @@ jobs:
 
 ```yaml
       - name: Gate deployment on Agent Readiness >= 80
-        uses: tinspace/tinlab-action@c3c221a6ea046e1a2ca51aa648f6470bd873adc5 # v0.1.0
+        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.0
         with:
           mode: "ready"
           target: "https://agent.example.com"
@@ -116,7 +116,7 @@ jobs:
           write_step_summary: "true"
 
       - name: Audit local MCP / Readiness fixture
-        uses: tinspace/tinlab-action@c3c221a6ea046e1a2ca51aa648f6470bd873adc5 # v0.1.0
+        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.0
         with:
           mode: "check"
           target: ./examples/readiness-fixture.json
