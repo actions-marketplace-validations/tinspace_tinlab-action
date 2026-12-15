@@ -5,7 +5,7 @@ Zero-dependency Python Trust Gate & offline Ed25519 + RFC 8785 JCS attestation v
 ## Features
 
 - **Pure-stdlib RFC 8032 Ed25519 verification**: strict canonical `y < p` and `0 <= S < L` checks plus small-order point rejection with zero third-party packages (`cryptography` / `pynacl` not required).
-- **Pure-stdlib RFC 8785 JCS canonicalization**: UTF-16 code unit key ordering and ECMA-262 number formatting matching `tinlab-core` and `@tinlab/trust-gate`.
+- **Pure-stdlib RFC 8785 JCS canonicalization**: UTF-16 code unit key ordering and ECMA-262 number formatting matching `tinlab-core` and `@tinspace/tinlab-trust-gate`.
 - **Fail-closed verification & `TrustGate`**: blocks untrusted origins with zero outbound transport calls by default, with optional `audit_only` callback mode.
 
 ## Quickstart

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tinlab"
-version = "0.1.0"
+version = "0.1.1"
 description = "Official Python SDK for TinLab (tinlab.dev): pure-stdlib HTTP client and Ed25519/JCS Trust Gate verifier"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,7 +28,7 @@ classifiers = [
   "Typing :: Typed"
 ]
 dependencies = [
-  "tinlab-trust-gate>=0.1.0"
+  "tinlab-trust-gate>=0.1.1"
 ]
 
 [project.urls]

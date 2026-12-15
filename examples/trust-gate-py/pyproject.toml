@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tinlab-trust-gate"
-version = "0.1.0"
+version = "0.1.1"
 description = "Zero-dependency pure-stdlib Ed25519 + RFC 8785 JCS attestation verifier and fail-closed Trust Gate for TinLab"
 readme = "README.md"
 requires-python = ">=3.10"

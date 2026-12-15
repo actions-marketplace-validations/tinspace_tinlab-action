@@ -12,13 +12,42 @@ const MAX_COMMENT_PAGES = 5;
  * Redacts credentials, bearer tokens, JWTs, API keys, PEM blocks, and long
  * secret-like header values so PR comments never leak sensitive strings.
  */
+function looksLikeInlineAuthToken(rawToken, isBasic) {
+  if (!rawToken || rawToken.startsWith("[REDACTED")) return false;
+  const token = rawToken.replace(/[,.;:!?)}\]]+$/, "");
+  if (!token) return false;
+  if (/[^\x00-\x7F]/.test(token)) return true;
+  const hasDigit = /\d/.test(token);
+  const hasUpper = /[A-Z]/.test(token);
+  const hasLower = /[a-z]/.test(token);
+  const isTitleCase = /^[A-Z][a-z]+$/.test(token);
+  const hasMixedCase = hasUpper && hasLower && !isTitleCase;
+  if (isBasic) {
+    if (token.includes(":")) {
+      const idx = token.indexOf(":");
+      if (idx > 0 && idx < token.length - 1 && token.length >= 5) return true;
+    }
+    if (token.length < 8 || !/^[A-Za-z0-9+/=]+$/.test(token)) return false;
+    return /[+/=]/.test(token) || (hasDigit && (hasUpper || hasLower)) || hasMixedCase;
+  }
+  if (token.length < 6) return false;
+  if (hasDigit || /[_.+/=:]/.test(token)) return true;
+  if (hasMixedCase && token.length >= 8) return true;
+  return token.includes("-") && token.length >= 14;
+}
+
 export function redactText(input) {
   let text = String(input ?? "");
   text = text.replace(
     /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
     "[REDACTED_PRIVATE_KEY]",
   );
-  text = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, "$1 [REDACTED]");
+  text = text.replace(/(https?:\/\/)[^/\s@?#]+@/gi, (m, scheme) =>
+    m.includes("[REDACTED]@") ? m : `${scheme}[REDACTED]@`,
+  );
+  text = text.replace(/\b(Bearer|Basic)([ \t]+)([^\s"']+)/gi, (match, scheme, ws, tok) =>
+    looksLikeInlineAuthToken(tok, scheme.toLowerCase() === "basic") ? `${scheme}${ws}[REDACTED]` : match,
+  );
   text = text.replace(
     /\b(Authorization|Proxy-Authorization|X-TinLab-Key|X-TinLab-Admin-Token|X-TinLab-Internal-Secret|X-TinLab-Attest-Secret|X-API-Key|PAYMENT-SIGNATURE|Cookie|Set-Cookie)\s*:\s*[^\r\n,;]+/gi,
     "$1: [REDACTED]",
@@ -29,7 +58,7 @@ export function redactText(input) {
   );
   text = text.replace(/\b(gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "[REDACTED_GH_TOKEN]");
   text = text.replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, "[REDACTED_AWS_KEY]");
-  text = text.replace(/\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}\b/g, "[REDACTED_API_KEY]");
+  text = text.replace(/\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_API_KEY]");
   text = text.replace(/\b(?:whsec|tl_(?:live|test))_[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_TOKEN]");
   text = text.replace(/\bTINLAB_CANARY_[A-Za-z0-9_-]+\b/g, "[REDACTED_CANARY]");
   text = text.replace(
