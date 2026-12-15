@@ -30,9 +30,9 @@ inputs:
     required: false
     default: ""
   version:
-    description: "TinLab CLI release version to download (for example 0.1.0 or v0.1.0)."
+    description: "TinLab CLI release version to download (for example 0.1.1 or v0.1.1)."
     required: false
-    default: "0.1.0"
+    default: "0.1.1"
   repository:
     description: "GitHub repository (owner/repo) hosting TinLab CLI release binaries."
     required: false
@@ -528,10 +528,37 @@ runs:
               const sarifPath = process.argv[3];
               const printJson = process.argv[4] === "true";
 
+              const looksLikeAuthToken = (rawToken, isBasic) => {
+                if (!rawToken || rawToken.startsWith("[REDACTED")) return false;
+                const token = rawToken.replace(/[,.;:!?)}\]]+$/, "");
+                if (!token) return false;
+                if (/[^\x00-\x7F]/.test(token)) return true;
+                const hasDigit = /\d/.test(token);
+                const hasUpper = /[A-Z]/.test(token);
+                const hasLower = /[a-z]/.test(token);
+                const isTitleCase = /^[A-Z][a-z]+$/.test(token);
+                const hasMixedCase = hasUpper && hasLower && !isTitleCase;
+                if (isBasic) {
+                  if (token.includes(":")) {
+                    const idx = token.indexOf(":");
+                    if (idx > 0 && idx < token.length - 1 && token.length >= 5) return true;
+                  }
+                  if (token.length < 8 || !/^[A-Za-z0-9+/=]+$/.test(token)) return false;
+                  return /[+/=]/.test(token) || (hasDigit && (hasUpper || hasLower)) || hasMixedCase;
+                }
+                if (token.length < 6) return false;
+                if (hasDigit || /[_.+/=:]/.test(token)) return true;
+                if (hasMixedCase && token.length >= 8) return true;
+                return token.includes("-") && token.length >= 14;
+              };
+
               const redact = (value) => {
                 let text = String(value ?? "");
                 text = text.replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
-                text = text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, "$1 [REDACTED]");
+                text = text.replace(/(https?:\/\/)[^/\s@?#]+@/gi, (m, scheme) => (m.includes("[REDACTED]@") ? m : `${scheme}[REDACTED]@`));
+                text = text.replace(/\b(Bearer|Basic)([ \t]+)([^\s"\x27]+)/gi, (match, scheme, ws, tok) =>
+                  looksLikeAuthToken(tok, scheme.toLowerCase() === "basic") ? `${scheme}${ws}[REDACTED]` : match,
+                );
                 text = text.replace(/\b(Authorization|Proxy-Authorization|X-TinLab-Key|X-TinLab-Admin-Token|X-TinLab-Internal-Secret|X-TinLab-Attest-Secret|X-API-Key|PAYMENT-SIGNATURE|Cookie|Set-Cookie)\s*:\s*[^\r\n,;]+/gi, "$1: [REDACTED]");
                 text = text.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_JWT]");
                 text = text.replace(/\b(gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{16,})\b/g, "[REDACTED_GH_TOKEN]");
@@ -539,7 +566,6 @@ runs:
                 text = text.replace(/\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_API_KEY]");
                 text = text.replace(/\b(?:whsec|tl_(?:live|test))_[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_TOKEN]");
                 text = text.replace(/\bTINLAB_CANARY_[A-Za-z0-9_-]+\b/g, "[REDACTED_CANARY]");
-                text = text.replace(/(https?:\/\/)[^/\s:@?#]+:[^/\s@?#]+@/gi, "$1[REDACTED]@");
                 return text;
               };
 
@@ -610,10 +636,54 @@ runs:
           elif command -v python3 >/dev/null 2>&1; then
             python3 - "$json_file" "$md_file" "$sarif_file" "$print_json" <<'PY'
         import json, re, sys
+        def looks_like_auth_token(raw_token, is_basic):
+            if not raw_token or raw_token.startswith("[REDACTED"):
+                return False
+            token = raw_token.rstrip(",.;:!?)}\\]")
+            if not token:
+                return False
+            if not token.isascii():
+                return True
+            has_digit = any(ch.isdigit() for ch in token)
+            has_upper = any("A" <= ch <= "Z" for ch in token)
+            has_lower = any("a" <= ch <= "z" for ch in token)
+            is_title_case = (
+                len(token) >= 2
+                and "A" <= token[0] <= "Z"
+                and all("a" <= ch <= "z" for ch in token[1:])
+            )
+            has_mixed_case = has_upper and has_lower and not is_title_case
+            if is_basic:
+                if ":" in token:
+                    user, _, passwd = token.partition(":")
+                    if user and passwd and len(token) >= 5:
+                        return True
+                if len(token) < 8 or not all(ch.isalnum() or ch in "+/=" for ch in token):
+                    return False
+                return any(ch in "+/=" for ch in token) or (has_digit and (has_upper or has_lower)) or has_mixed_case
+            if len(token) < 6:
+                return False
+            if has_digit or any(ch in "_.+/=:" for ch in token):
+                return True
+            if has_mixed_case and len(token) >= 8:
+                return True
+            return "-" in token and len(token) >= 14
+
         def redact(val):
             t = str(val if val is not None else "")
             t = re.sub(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----", "[REDACTED_PRIVATE_KEY]", t)
-            t = re.sub(r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}", r"\1 [REDACTED]", t, flags=re.I)
+            t = re.sub(
+                r"(https?://)[^/\s@?#]+@",
+                lambda m: m.group(0) if "[REDACTED]@" in m.group(0) else f"{m.group(1)}[REDACTED]@",
+                t,
+                flags=re.I,
+            )
+            t = re.sub(
+                r"\b(Bearer|Basic)([ \t]+)([^\s\"']+)",
+                lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]" if looks_like_auth_token(m.group(3), m.group(1).lower() == "basic") else m.group(0),
+                t,
+                flags=re.I,
+            )
             t = re.sub(r"\b(Authorization|Proxy-Authorization|X-TinLab-Key|X-TinLab-Admin-Token|X-TinLab-Internal-Secret|X-TinLab-Attest-Secret|X-API-Key|PAYMENT-SIGNATURE|Cookie|Set-Cookie)\s*:\s*[^\r\n,;]+", r"\1: [REDACTED]", t, flags=re.I)
             t = re.sub(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b", "[REDACTED_JWT]", t)
             t = re.sub(r"\b(gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{16,})\b", "[REDACTED_GH_TOKEN]", t)
@@ -621,7 +691,6 @@ runs:
             t = re.sub(r"\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}\b", "[REDACTED_API_KEY]", t)
             t = re.sub(r"\b(?:whsec|tl_(?:live|test))_[A-Za-z0-9_-]{12,}\b", "[REDACTED_TOKEN]", t)
             t = re.sub(r"\bTINLAB_CANARY_[A-Za-z0-9_-]+\b", "[REDACTED_CANARY]", t)
-            t = re.sub(r"(https?://)[^/\s:@?#]+:[^/\s@?#]+@", r"\1[REDACTED]@", t, flags=re.I)
             return t
         with open(sys.argv[1], "r", encoding="utf-8") as fh:
             data = json.load(fh)

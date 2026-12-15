@@ -1,6 +1,6 @@
 {
   "name": "@tinspace/tinlab-trust-gate",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-dependency Ed25519 + RFC 8785 JCS attestation verifier and fail-closed Trust Gate for TinLab",
   "license": "MIT",
   "type": "module",

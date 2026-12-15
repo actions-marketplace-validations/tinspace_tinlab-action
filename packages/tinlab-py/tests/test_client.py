@@ -55,7 +55,7 @@ class _RecordingOpener:
 
 class TinLabExportsTests(unittest.TestCase):
     def test_version_and_reexports(self) -> None:
-        self.assertEqual(tinlab.__version__, "0.1.0")
+        self.assertEqual(tinlab.__version__, "0.1.1")
         self.assertIs(tinlab.TrustGate, TrustGate)
         self.assertIs(tinlab.verify_attestation, verify_attestation)
         self.assertEqual(DEFAULT_BASE_URL, "https://tinlab.dev")
