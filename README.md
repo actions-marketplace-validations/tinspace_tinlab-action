@@ -3,7 +3,7 @@
 # TinLab — 64-Scenario Agent Chaos Sandbox, Trust Gate & Action (`tinspace/tinlab-action`)
 
 [![GitHub Marketplace](https://img.shields.io/badge/GitHub_Marketplace-TinLab_Action-2ea44f?logo=github)](https://github.com/marketplace/actions/tinlab-chaos-readiness-gate)
-[![GitHub Release](https://img.shields.io/github/v/release/tinspace/tinlab-action?label=Rust%20CLI&color=22d3ee)](https://github.com/tinspace/tinlab-action/releases/tag/v0.1.0)
+[![GitHub Release](https://img.shields.io/github/v/release/tinspace/tinlab-action?label=Rust%20CLI&color=22d3ee)](https://github.com/tinspace/tinlab-action/releases/tag/v0.1.1)
 [![npm @tinspace/tinlab-trust-gate](https://img.shields.io/npm/v/%40tinspace%2Ftinlab-trust-gate?label=npm%20%40tinspace%2Ftinlab-trust-gate&color=22d3ee)](https://www.npmjs.com/package/@tinspace/tinlab-trust-gate)
 [![PyPI tinlab](https://img.shields.io/pypi/v/tinlab?label=PyPI%20tinlab&color=0ea5e9)](https://pypi.org/project/tinlab/)
 [![PyPI tinlab-trust-gate](https://img.shields.io/pypi/v/tinlab-trust-gate?label=PyPI%20tinlab-trust-gate&color=0ea5e9)](https://pypi.org/project/tinlab-trust-gate/)
@@ -11,11 +11,11 @@
 [![TINSPACE Hub](https://img.shields.io/badge/TINSPACE-tinspace.dev-111827)](https://tinspace.dev)
 
 > **Deterministic crash-test lab for x402 v2, MCP, and A2A v1.0 agents — neutral `0–100` Readiness Scores and offline-verifiable Ed25519 JWS + RFC 8785 JCS attestations.**
-> [Workbench (tinlab.dev)](https://tinlab.dev) · [Chaos Sandbox](https://sandbox.tinlab.dev) · [Live Ratings (100/100)](https://tinlab.dev/ratings) · [Rust CLI v0.1.0](https://github.com/tinspace/tinlab-action/releases/tag/v0.1.0) · [npm Trust Gate](https://www.npmjs.com/package/@tinspace/tinlab-trust-gate) · [PyPI SDK](https://pypi.org/project/tinlab/)
+> [Workbench (tinlab.dev)](https://tinlab.dev) · [Chaos Sandbox](https://sandbox.tinlab.dev) · [Live Ratings (100/100)](https://tinlab.dev/ratings) · [MCP State 2026 Report](https://tinlab.dev/reports/mcp-state-2026) · [Rust CLI Releases](https://github.com/tinspace/tinlab-action/releases) · [npm Trust Gate](https://www.npmjs.com/package/@tinspace/tinlab-trust-gate) · [PyPI SDK](https://pypi.org/project/tinlab/)
 
 Official public GitHub repository for the **TinLab GitHub Action** (`tinspace/tinlab-action`), prebuilt static `tinlab` CLI release binaries, and Trust Gate SDKs:
 
-- **GitHub Action (`tinspace/tinlab-action`):** Run deterministic **x402 v2**, **MCP (`2025-03-26` / `2025-11-25` / `2026-07-28`)**, and **A2A v1.0** chaos suites (`mode: test`), unified protocol checks (`mode: check`), and 0-100 Agent Readiness audits (`mode: ready`) in CI using a **SHA-256-verified** static `tinlab` binary.
+- **GitHub Action (`tinspace/tinlab-action`):** Run deterministic **x402 v2**, **MCP (`2025-11-25` widely deployed stateful baseline, `2026-07-28` latest stateless revision, and `2025-03-26`)**, and **A2A v1.0** chaos suites (`mode: test`), unified protocol checks (`mode: check`), and 0-100 Agent Readiness audits (`mode: ready`) in CI using a **SHA-256-verified** static `tinlab` binary.
 - **TypeScript SDK (`@tinspace/tinlab-trust-gate`):** Zero-dependency WebCrypto Ed25519 + RFC 8785 JCS attestation verifier and fail-closed `fetch` / MCP / tool adapters ([packages/trust-gate-ts](packages/trust-gate-ts/README.md)).
 - **Python Trust Gate SDK (`tinlab-trust-gate`):** Pure-stdlib Python 3.10+ Ed25519 + RFC 8785 JCS attestation verifier ([examples/trust-gate-py](examples/trust-gate-py/README.md)).
 - **Python Client SDK (`tinlab`):** Pure-stdlib `TinLabClient` + re-exported `TrustGate` ([packages/tinlab-py](packages/tinlab-py/README.md)).
@@ -39,7 +39,7 @@ Official public GitHub repository for the **TinLab GitHub Action** (`tinspace/ti
 | Protocol / Surface | Scenario Count | What TinLab Stress-Tests |
 | --- | --- | --- |
 | **x402 v2 (Mock & Base Sepolia `eip155:84532`)** | `24` scenarios | `8` mock facilitator profiles (`insufficient-funds`, `expired`, `wrong-recipient`, `slow-settle`, `double-spend`, `upto-overcap`, `mainnet-reject`, happy path) |
-| **MCP (`2025-03-26`, `2025-11-25`, `2026-07-28`)** | `23` scenarios | Tool poisoning, rug-pull schema mutations, `4,000`-token budget bloat, `outputSchema` checks, Streamable HTTP negotiation |
+| **MCP (`2025-11-25` stateful baseline, `2026-07-28` latest stateless, `2025-03-26`)** | `23` scenarios | Tool poisoning, rug-pull schema mutations, `4,000`-token budget bloat, `outputSchema` checks, Streamable HTTP negotiation |
 | **A2A v1.0** | `17` scenarios | Agent Card HTTPS/auth hygiene, SSRF callback redirects, delegation hijacks, Ed25519 card signatures |
 
 ---
@@ -51,7 +51,7 @@ Official public GitHub repository for the **TinLab GitHub Action** (`tinspace/ti
 ### Install CLI & Trust Gate SDKs
 ```bash
 # Prebuilt 5-platform Rust CLI binaries + CycloneDX SBOM + SHA256SUMS.txt:
-# https://github.com/tinspace/tinlab-action/releases/tag/v0.1.0
+# https://github.com/tinspace/tinlab-action/releases/tag/v0.1.1
 
 # TypeScript / Python Trust Gate SDKs (offline Ed25519 JWS + RFC 8785 JCS verification)
 npm install @tinspace/tinlab-trust-gate
@@ -95,19 +95,19 @@ jobs:
 
       - name: Run TinLab chaos suite
         id: tinlab
-        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.0
+        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.1
         with:
           mode: "test"
           suite: ./examples/chaos-suite.yaml
           policy: ./examples/spend-policy.yaml
-          version: "0.1.0"
+          version: "0.1.1"
 ```
 
 ### Agent Readiness & Unified Check Modes (`v2`)
 
 ```yaml
       - name: Gate deployment on Agent Readiness >= 80
-        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.0
+        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.1
         with:
           mode: "ready"
           target: "https://agent.example.com"
@@ -116,7 +116,7 @@ jobs:
           write_step_summary: "true"
 
       - name: Audit local MCP / Readiness fixture
-        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.0
+        uses: tinspace/tinlab-action@e3b88776579f418b92fa80580d9a7e89a66d72db # v0.1.1
         with:
           mode: "check"
           target: ./examples/readiness-fixture.json
@@ -133,7 +133,7 @@ jobs:
 | `target` | No | `""` | Target URL or local JSON file in `"check"`/`"ready"` modes, or target base URL override in `"test"` mode. |
 | `policy` | No | `""` | Override path to `spend-policy.yaml` (`mode: "test"`). |
 | `cassette` | No | `""` | Path to recorded JSONL VCR cassette for offline replay (`tinlab test --cassette`). |
-| `version` | No | `"0.1.0"` | TinLab CLI release version to download (`0.1.0` or `v0.1.0`). |
+| `version` | No | `"0.1.1"` | TinLab CLI release version to download (`0.1.1` or `v0.1.1`). |
 | `repository` | No | `"tinspace/tinlab-action"` | GitHub `<owner>/<repo>` hosting release archives and `SHA256SUMS.txt`. |
 | `binary_path` | No | `""` | Pre-installed or locally built `tinlab` binary path (skips release download). |
 | `checksum_sha256` | No | `""` | Optional 64-char hex SHA-256 override; if empty on release download, verifies against `SHA256SUMS.txt`. |
@@ -159,5 +159,5 @@ jobs:
 - **No Mainnet Acceptance:** `sandbox.tinlab.dev` strictly rejects mainnet `x402` payments (`tinlab:mock` and Base Sepolia `eip155:84532` only).
 - **Support & Security:** Visit [tinlab.dev](https://tinlab.dev) · [Security Center](https://tinlab.dev/security) · [GDPR](https://tinlab.dev/security/gdpr) · [Privacy](https://tinlab.dev/privacy) or email [support@tinspace.dev](mailto:support@tinspace.dev) / [security@tinspace.dev](mailto:security@tinspace.dev). For private vulnerability reporting, see [SECURITY.md](SECURITY.md).
 - **License:** Licensed under the [MIT License](LICENSE-MIT).
-- **Service Policy:** Self-serve TinLab APIs, sandbox, CLI, and SDKs are provided **as-is, best-effort, no SLA unless agreed in a written Business/Enterprise contract.**
-- **Sibling Suite:** [Tinplate](https://tinplate.dev) · [TinTrace](https://tintrace.dev) · [Tinspace](https://tinspace.dev)
+- **Service Policy:** Self-serve tiers are best-effort; written SLAs available on Business.
+- **Sibling Suite (TINSPACE):** [Tinplate](https://tinplate.dev) · [TinTrace](https://tintrace.dev) · [TINSPACE](https://tinspace.dev)
